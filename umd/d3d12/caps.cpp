@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
-// Adapter caps (PFND3D12DDI_GETCAPS) for DDI 0092, from what vkd3d-proton reports through CheckFeatureSupport.
-// A feature is passed on only when the DDI functions it brings are implemented; the others stay "not supported"
-// even where vkd3d-proton has them: ray tracing (state objects, acceleration structures), mesh shaders (their
-// signatures need names from the DXIL metadata, shader_container.h), sampler feedback, enhanced barriers and render
-// passes (the runtime emulates those). The feature level is capped to match.
+// Adapter caps (PFND3D12DDI_GETCAPS) for DDI 0092 and Release 7's 0075/0076, from what vkd3d-proton reports through
+// CheckFeatureSupport. A feature is passed on only when the DDI functions it brings are implemented; the others stay
+// "not supported" even where vkd3d-proton has them: ray tracing (state objects, acceleration structures), mesh
+// shaders (their signatures need names from the DXIL metadata, shader_container.h), sampler feedback, enhanced
+// barriers and render passes (the runtime emulates those). The feature level is capped to match.
 #include "caps.h"
 #include "log.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 
 namespace venera::umd {
@@ -24,6 +25,26 @@ T* payload(const D3D12DDIARG_GETCAPS& r)
     }
     return static_cast<T*>(r.pData);
 }
+
+// Older runtimes ask for the prefix of a caps struct that their DDI version defines (Release 7's D3D12 options and
+// shader caps end before the fields added in Release 8). The full struct is filled and the requested prefix copied.
+template <class T, class Old>
+T* payload_prefix(const D3D12DDIARG_GETCAPS& r)
+{
+    static_assert(sizeof(Old) < sizeof(T), "the old payload must be a prefix of the new one");
+    if (!r.pData || (r.DataSize != sizeof(T) && r.DataSize != sizeof(Old))) {
+        VENERA_WARN("GetCaps type=%d: DataSize %u, expected %u (or %u on older runtimes)", static_cast<int>(r.Type),
+                    r.DataSize, static_cast<unsigned>(sizeof(T)), static_cast<unsigned>(sizeof(Old)));
+        return nullptr;
+    }
+    return static_cast<T*>(r.pData);
+}
+
+// The prefix pairs used below: the first Release 8 field of each struct follows its whole Release 7 struct.
+static_assert(offsetof(D3D12DDI_D3D12_OPTIONS_DATA_0089, DriverManagedShaderCachePresent) ==
+              sizeof(D3D12DDI_D3D12_OPTIONS_DATA_0073));
+static_assert(offsetof(D3D12DDI_SHADER_CAPS_0084, AtomicInt64OnTypedResource) ==
+              sizeof(D3D12DDI_SHADER_CAPS_0042));
 
 bool node_zero(const D3D12DDIARG_GETCAPS& r)
 {
@@ -122,7 +143,8 @@ HRESULT get_caps(ID3D12Device* dev, const D3D12DDIARG_GETCAPS& r)
         return S_OK;
     }
     case D3D12DDICAPS_TYPE_D3D12_OPTIONS: {
-        auto* d = payload<D3D12DDI_D3D12_OPTIONS_DATA_0089>(r);
+        // Release 7's struct ends at SamplerFeedbackTier; Release 8's adds six flags after it.
+        auto* d = payload_prefix<D3D12DDI_D3D12_OPTIONS_DATA_0089, D3D12DDI_D3D12_OPTIONS_DATA_0073>(r);
         if (!d) return E_INVALIDARG;
         const auto o = feature<D3D12_FEATURE_DATA_D3D12_OPTIONS>(dev, D3D12_FEATURE_D3D12_OPTIONS);
         const auto o2 = feature<D3D12_FEATURE_DATA_D3D12_OPTIONS2>(dev, D3D12_FEATURE_D3D12_OPTIONS2);
@@ -131,57 +153,62 @@ HRESULT get_caps(ID3D12Device* dev, const D3D12DDIARG_GETCAPS& r)
         const auto o5 = feature<D3D12_FEATURE_DATA_D3D12_OPTIONS5>(dev, D3D12_FEATURE_D3D12_OPTIONS5);
         const auto o6 = feature<D3D12_FEATURE_DATA_D3D12_OPTIONS6>(dev, D3D12_FEATURE_D3D12_OPTIONS6);
         const auto o10 = feature<D3D12_FEATURE_DATA_D3D12_OPTIONS10>(dev, D3D12_FEATURE_D3D12_OPTIONS10);
-        *d = {};
-        d->ResourceBindingTier = static_cast<D3D12DDI_RESOURCE_BINDING_TIER>(o.ResourceBindingTier);
-        d->ConservativeRasterizationTier =
+        D3D12DDI_D3D12_OPTIONS_DATA_0089 full{};
+        full.ResourceBindingTier = static_cast<D3D12DDI_RESOURCE_BINDING_TIER>(o.ResourceBindingTier);
+        full.ConservativeRasterizationTier =
             static_cast<D3D12DDI_CONSERVATIVE_RASTERIZATION_TIER>(o.ConservativeRasterizationTier);
         // The DDI names tiers up to 3; tier 4 (64KB-aligned 3D tiles) is the API's alone.
-        d->TiledResourcesTier = static_cast<D3D12DDI_TILED_RESOURCES_TIER>(
+        full.TiledResourcesTier = static_cast<D3D12DDI_TILED_RESOURCES_TIER>(
             std::min<int>(o.TiledResourcesTier, D3D12DDI_TILED_RESOURCES_TIER_3));
-        d->CrossNodeSharingTier = D3D12DDI_CROSS_NODE_SHARING_TIER_NOT_SUPPORTED;
-        d->VPAndRTArrayIndexFromAnyShaderFeedingRasterizerSupportedWithoutGSEmulation =
+        full.CrossNodeSharingTier = D3D12DDI_CROSS_NODE_SHARING_TIER_NOT_SUPPORTED;
+        full.VPAndRTArrayIndexFromAnyShaderFeedingRasterizerSupportedWithoutGSEmulation =
             o.VPAndRTArrayIndexFromAnyShaderFeedingRasterizerSupportedWithoutGSEmulation;
-        d->OutputMergerLogicOp = o.OutputMergerLogicOp;
-        d->ResourceHeapTier = static_cast<D3D12DDI_RESOURCE_HEAP_TIER>(o.ResourceHeapTier);
-        d->DepthBoundsTestSupported = o2.DepthBoundsTestSupported;
-        d->ProgrammableSamplePositionsTier =
+        full.OutputMergerLogicOp = o.OutputMergerLogicOp;
+        full.ResourceHeapTier = static_cast<D3D12DDI_RESOURCE_HEAP_TIER>(o.ResourceHeapTier);
+        full.DepthBoundsTestSupported = o2.DepthBoundsTestSupported;
+        full.ProgrammableSamplePositionsTier =
             static_cast<D3D12DDI_PROGRAMMABLE_SAMPLE_POSITIONS_TIER>(o2.ProgrammableSamplePositionsTier);
-        d->CopyQueueTimestampQueriesSupported = o3.CopyQueueTimestampQueriesSupported;
-        d->WriteBufferImmediateQueueFlags = queue_flags(o3.WriteBufferImmediateSupportFlags);
-        d->ViewInstancingTier = static_cast<D3D12DDI_VIEW_INSTANCING_TIER>(o3.ViewInstancingTier);
-        d->BarycentricsSupported = o3.BarycentricsSupported;
-        d->ReservedBufferPlacementSupported = o4.MSAA64KBAlignedTextureSupported;
-        d->SRVOnlyTiledResourceTier3 = o5.SRVOnlyTiledResourceTier3;
-        d->VariableShadingRateTier = static_cast<D3D12DDI_VARIABLE_SHADING_RATE_TIER>(o6.VariableShadingRateTier);
-        d->PerPrimitiveShadingRateSupportedWithViewportIndexing = o6.PerPrimitiveShadingRateSupportedWithViewportIndexing;
-        d->AdditionalShadingRatesSupported = o6.AdditionalShadingRatesSupported;
-        d->ShadingRateImageTileSize = o6.ShadingRateImageTileSize;
-        d->VariableRateShadingSumCombinerSupported = o10.VariableRateShadingSumCombinerSupported;
+        full.CopyQueueTimestampQueriesSupported = o3.CopyQueueTimestampQueriesSupported;
+        full.WriteBufferImmediateQueueFlags = queue_flags(o3.WriteBufferImmediateSupportFlags);
+        full.ViewInstancingTier = static_cast<D3D12DDI_VIEW_INSTANCING_TIER>(o3.ViewInstancingTier);
+        full.BarycentricsSupported = o3.BarycentricsSupported;
+        full.ReservedBufferPlacementSupported = o4.MSAA64KBAlignedTextureSupported;
+        full.SRVOnlyTiledResourceTier3 = o5.SRVOnlyTiledResourceTier3;
+        full.VariableShadingRateTier =
+            static_cast<D3D12DDI_VARIABLE_SHADING_RATE_TIER>(o6.VariableShadingRateTier);
+        full.PerPrimitiveShadingRateSupportedWithViewportIndexing =
+            o6.PerPrimitiveShadingRateSupportedWithViewportIndexing;
+        full.AdditionalShadingRatesSupported = o6.AdditionalShadingRatesSupported;
+        full.ShadingRateImageTileSize = o6.ShadingRateImageTileSize;
+        full.VariableRateShadingSumCombinerSupported = o10.VariableRateShadingSumCombinerSupported;
+        std::memcpy(d, &full, r.DataSize);
         return S_OK;
     }
     case D3D12DDICAPS_TYPE_SHADER: {
-        auto* d = payload<D3D12DDI_SHADER_CAPS_0084>(r);
+        // Release 7's struct ends at Native16BitOps; Release 8's adds five fields after it.
+        auto* d = payload_prefix<D3D12DDI_SHADER_CAPS_0084, D3D12DDI_SHADER_CAPS_0042>(r);
         if (!d) return E_INVALIDARG;
         const auto o = feature<D3D12_FEATURE_DATA_D3D12_OPTIONS>(dev, D3D12_FEATURE_D3D12_OPTIONS);
         const auto o1 = feature<D3D12_FEATURE_DATA_D3D12_OPTIONS1>(dev, D3D12_FEATURE_D3D12_OPTIONS1);
         const auto o4 = feature<D3D12_FEATURE_DATA_D3D12_OPTIONS4>(dev, D3D12_FEATURE_D3D12_OPTIONS4);
         const auto o9 = feature<D3D12_FEATURE_DATA_D3D12_OPTIONS9>(dev, D3D12_FEATURE_D3D12_OPTIONS9);
         const auto o11 = feature<D3D12_FEATURE_DATA_D3D12_OPTIONS11>(dev, D3D12_FEATURE_D3D12_OPTIONS11);
-        *d = {};
-        d->MinPrecision = static_cast<D3D12DDI_SHADER_MIN_PRECISION>(o.MinPrecisionSupport);
-        d->DoubleOps = o.DoublePrecisionFloatShaderOps;
-        d->ShaderSpecifiedStencilRef = o.PSSpecifiedStencilRefSupported;
-        d->TypedUAVLoadAdditionalFormats = o.TypedUAVLoadAdditionalFormats;
-        d->ROVs = o.ROVsSupported;
-        d->WaveOps = o1.WaveOps;
-        d->WaveLaneCountMin = o1.WaveLaneCountMin;
-        d->WaveLaneCountMax = o1.WaveLaneCountMax;
-        d->TotalLaneCount = o1.TotalLaneCount;
-        d->Int64Ops = o1.Int64ShaderOps;
-        d->Native16BitOps = o4.Native16BitShaderOpsSupported;
-        d->AtomicInt64OnTypedResource = o9.AtomicInt64OnTypedResourceSupported;
-        d->AtomicInt64OnGroupShared = o9.AtomicInt64OnGroupSharedSupported;
-        d->AtomicInt64OnDescriptorHeapResource = o11.AtomicInt64OnDescriptorHeapResourceSupported;
+        D3D12DDI_SHADER_CAPS_0084 full{};
+        full.MinPrecision = static_cast<D3D12DDI_SHADER_MIN_PRECISION>(o.MinPrecisionSupport);
+        full.DoubleOps = o.DoublePrecisionFloatShaderOps;
+        full.ShaderSpecifiedStencilRef = o.PSSpecifiedStencilRefSupported;
+        full.TypedUAVLoadAdditionalFormats = o.TypedUAVLoadAdditionalFormats;
+        full.ROVs = o.ROVsSupported;
+        full.WaveOps = o1.WaveOps;
+        full.WaveLaneCountMin = o1.WaveLaneCountMin;
+        full.WaveLaneCountMax = o1.WaveLaneCountMax;
+        full.TotalLaneCount = o1.TotalLaneCount;
+        full.Int64Ops = o1.Int64ShaderOps;
+        full.Native16BitOps = o4.Native16BitShaderOpsSupported;
+        full.AtomicInt64OnTypedResource = o9.AtomicInt64OnTypedResourceSupported;
+        full.AtomicInt64OnGroupShared = o9.AtomicInt64OnGroupSharedSupported;
+        full.AtomicInt64OnDescriptorHeapResource = o11.AtomicInt64OnDescriptorHeapResourceSupported;
+        std::memcpy(d, &full, r.DataSize);
         return S_OK;
     }
     case D3D12DDICAPS_TYPE_OPTIONS_0090: {

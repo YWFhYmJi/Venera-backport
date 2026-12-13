@@ -420,7 +420,62 @@ void APIENTRY copy_tile_mappings(D3D12DDI_HCOMMANDQUEUE hq, D3D12DDI_HRESOURCE d
                                    static_cast<D3D12_TILE_MAPPING_FLAGS>(flags));
 }
 
+// Release 7's resource description predates enhanced barriers and castable formats: the same fields, an initial
+// resource state instead of a barrier layout, and no castable formats at the end. The code ignores the initial layout
+// (kInitialState above) and creates no castable formats, so the conversion is a copy plus those defaults.
+void convert_resource_0075(const D3D12DDIARG_CREATERESOURCE_0075& old, D3D12DDIARG_CREATERESOURCE_0088& r)
+{
+    r = {};
+    r.ReuseBufferGPUVA = old.ReuseBufferGPUVA;
+    r.ResourceType = old.ResourceType;
+    r.Width = old.Width;
+    r.Height = old.Height;
+    r.DepthOrArraySize = old.DepthOrArraySize;
+    r.MipLevels = old.MipLevels;
+    r.Format = old.Format;
+    r.SampleDesc = old.SampleDesc;
+    r.Layout = old.Layout;
+    r.Flags = old.Flags;
+    r.InitialBarrierLayout = D3D12DDI_BARRIER_LAYOUT_COMMON;
+    r.pRowMajorLayout = old.pRowMajorLayout;
+    r.SamplerFeedbackMipRegion = old.SamplerFeedbackMipRegion;
+}
+
 } // namespace
+
+D3D12DDI_HEAP_AND_RESOURCE_SIZES APIENTRY calc_private_heap_and_resource_sizes_0075(
+    D3D12DDI_HDEVICE h, const D3D12DDIARG_CREATEHEAP_0001* heap, const D3D12DDIARG_CREATERESOURCE_0075* resource,
+    D3D12DDI_HPROTECTEDRESOURCESESSION_0030 session)
+{
+    D3D12DDIARG_CREATERESOURCE_0088 converted;
+    if (resource)
+        convert_resource_0075(*resource, converted);
+    return calc_private_heap_and_resource_sizes(h, heap, resource ? &converted : nullptr, session);
+}
+
+HRESULT APIENTRY create_heap_and_resource_0075(D3D12DDI_HDEVICE h, const D3D12DDIARG_CREATEHEAP_0001* heap,
+                                               D3D12DDI_HHEAP hh, D3D12DDI_HRTRESOURCE rt_resource,
+                                               const D3D12DDIARG_CREATERESOURCE_0075* resource,
+                                               const D3D12DDI_CLEAR_VALUES* clear,
+                                               D3D12DDI_HPROTECTEDRESOURCESESSION_0030 session,
+                                               D3D12DDI_HRESOURCE hr_)
+{
+    D3D12DDIARG_CREATERESOURCE_0088 converted;
+    if (resource)
+        convert_resource_0075(*resource, converted);
+    return create_heap_and_resource(h, heap, hh, rt_resource, resource ? &converted : nullptr, clear, session, hr_);
+}
+
+void APIENTRY check_resource_allocation_info_0075(D3D12DDI_HDEVICE h,
+                                                  const D3D12DDIARG_CREATERESOURCE_0075* resource,
+                                                  D3D12DDI_RESOURCE_OPTIMIZATION_FLAGS flags,
+                                                  UINT32 alignment_restriction, UINT visible_node_mask,
+                                                  D3D12DDI_RESOURCE_ALLOCATION_INFO_0022* info)
+{
+    D3D12DDIARG_CREATERESOURCE_0088 converted;
+    convert_resource_0075(*resource, converted);
+    check_resource_allocation_info(h, &converted, flags, alignment_restriction, visible_node_mask, info);
+}
 
 void fill_resource_ddi(D3D12DDI_DEVICE_FUNCS_CORE_0088& t)
 {

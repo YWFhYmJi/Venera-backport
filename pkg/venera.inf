@@ -7,7 +7,8 @@
 ; Based on yttrium's viogpu3d_x64.inx (Copyright 2019-2022 Red Hat, Inc., kmd/yttrium/viogpu/LICENSE).
 ;
 ; The installer (setup/) carries it: the build stamps DriverVer and packs it with the files it lists, and the installer
-; catalogs it and signs the catalog on the guest.
+; catalogs it and signs the catalog on the guest. The package targets Windows 10 version 2004 (build 19041) and later:
+; the D3D12 UMD serves both the Release 7 DDI (0075/0076, Windows 10) and the Release 8 DDI (0092, Windows 11).
 
 [Version]
 Signature   = "$WINDOWS NT$"
@@ -41,9 +42,9 @@ viogpuap.exe           = 1
 DefaultDestDir = 13   ; DriverStore
 
 [Manufacturer]
-%Provider% = VENERA, NTamd64.10.0...22000
+%Provider% = VENERA, NTamd64.10.0...19041
 
-[VENERA.NTamd64.10.0...22000]
+[VENERA.NTamd64.10.0...19041]
 %Device.Desc% = VENERA_Inst, PCI\VEN_1AF4&DEV_1050&SUBSYS_11001AF4&REV_01
 
 [VENERA_Inst.NT]

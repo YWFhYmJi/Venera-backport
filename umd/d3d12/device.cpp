@@ -7,6 +7,7 @@
 #include "stubs.h"
 
 
+#include <cstddef>
 #include <cstring>
 #include <new>
 
@@ -14,8 +15,13 @@ namespace venera::umd {
 
 namespace {
 
-// The DDI build we negotiate (GetSupportedVersions) and the table versions that belong to it.
-constexpr UINT kBuildVersion = D3D12DDI_BUILD_VERSION_0092;
+// The DDI builds we fill tables for: 0092 (Release 8, Windows 11) and the two Release 7 builds Windows 10's runtime
+// knows, whose tables are prefixes of the 0092 ones.
+bool supported_build(UINT build)
+{
+    return build == D3D12DDI_BUILD_VERSION_0075 || build == D3D12DDI_BUILD_VERSION_0076 ||
+           build == D3D12DDI_BUILD_VERSION_0092;
+}
 
 template <class Table>
 HRESULT check_table_size(D3D12DDI_TABLE_TYPE type, SIZE_T size)
@@ -66,8 +72,8 @@ SIZE_T device_private_size() { return sizeof(Device); }
 HRESULT create_device(const D3D12DDIARG_CREATEDEVICE_0003& args, const CommandListTables& tables,
                       const viogpu::AdapterInfo& info, std::shared_ptr<Engine> engine)
 {
-    if ((args.Version >> 16) != kBuildVersion) {
-        VENERA_WARN("CreateDevice: runtime picked build %u, we only fill tables for %u", args.Version >> 16, kBuildVersion);
+    if (!supported_build(args.Version >> 16)) {
+        VENERA_WARN("CreateDevice: runtime picked build %u, we only fill tables for 75, 76 and 92", args.Version >> 16);
         return E_INVALIDARG;
     }
     auto* d = new (args.hDrvDevice.pDrvPrivate) Device;
@@ -101,24 +107,53 @@ HRESULT fill_ddi_table(D3D12DDI_TABLE_TYPE type, void* table, SIZE_T size, UINT 
     switch (type) {
     case D3D12DDI_TABLE_TYPE_DEVICE_CORE: {
         using T = D3D12DDI_DEVICE_FUNCS_CORE_0088;
-        if (FAILED(hr = check_table_size<T>(type, size)))
+        using T7 = D3D12DDI_DEVICE_FUNCS_CORE_0075;
+        // Release 7's table is Release 8's without the implicit shader cache slot, and its three resource slots take
+        // the Release 7 resource description (the wrappers in resource_ddi.cpp convert it). The structs are otherwise
+        // field-for-field prefixes, so the Release 8 table is filled and its prefix copied.
+        static_assert(sizeof(T7) < sizeof(T));
+        static_assert(offsetof(T, pfnImplicitShaderCacheControl) == sizeof(T7));
+        static_assert(offsetof(T7, pfnCalcPrivateHeapAndResourceSizes) ==
+                      offsetof(T, pfnCalcPrivateHeapAndResourceSizes));
+        static_assert(offsetof(T7, pfnCreateHeapAndResource) == offsetof(T, pfnCreateHeapAndResource));
+        static_assert(offsetof(T7, pfnCheckResourceAllocationInfo) == offsetof(T, pfnCheckResourceAllocationInfo));
+        const bool release7 = size == sizeof(T7);
+        if (!release7 && FAILED(hr = check_table_size<T>(type, size)))
             break;
-        auto& t = *static_cast<T*>(table);
-        VENERA_FILL_STUBS(t, "device", VENERA_SLOTS_DEVICE_CORE_0088);
-        fill_device_core(t);
-        fill_present_ddi(t);
+        hr = S_OK;
+        T full{};
+        VENERA_FILL_STUBS(full, "device", VENERA_SLOTS_DEVICE_CORE_0088);
+        fill_device_core(full);
+        fill_present_ddi(full);
+        if (release7) {
+            T7 t{};
+            std::memcpy(&t, &full, sizeof(t));
+            t.pfnCalcPrivateHeapAndResourceSizes = calc_private_heap_and_resource_sizes_0075;
+            t.pfnCreateHeapAndResource = create_heap_and_resource_0075;
+            t.pfnCheckResourceAllocationInfo = check_resource_allocation_info_0075;
+            std::memcpy(table, &t, sizeof(t));
+        } else {
+            std::memcpy(table, &full, sizeof(full));
+        }
         break;
     }
     case D3D12DDI_TABLE_TYPE_COMMAND_LIST_3D: {
         using T = D3D12DDI_COMMAND_LIST_FUNCS_3D_0092;
-        if (FAILED(hr = check_table_size<T>(type, size)))
+        using T7 = D3D12DDI_COMMAND_LIST_FUNCS_3D_0074;
+        // Release 7's list ends before the enhanced barrier and alpha blend factor slots.
+        static_assert(sizeof(T7) < sizeof(T));
+        static_assert(offsetof(T, pfnBarrier) == sizeof(T7));
+        const bool release7 = size == sizeof(T7);
+        if (!release7 && FAILED(hr = check_table_size<T>(type, size)))
             break;
-        auto& t = *static_cast<T*>(table);
-        VENERA_FILL_STUBS(t, "cmdlist", VENERA_SLOTS_COMMAND_LIST_3D_0092);
-        fill_command_list_ddi(t);
-        fill_query_list_ddi(t);
-        fill_indirect_list_ddi(t);
-        fill_present_list_ddi(t);
+        hr = S_OK;
+        T full{};
+        VENERA_FILL_STUBS(full, "cmdlist", VENERA_SLOTS_COMMAND_LIST_3D_0092);
+        fill_command_list_ddi(full);
+        fill_query_list_ddi(full);
+        fill_indirect_list_ddi(full);
+        fill_present_list_ddi(full);
+        std::memcpy(table, &full, release7 ? sizeof(T7) : sizeof(full));
         if (index < CommandListTables::kMax) {
             tables.rt[index] = rt_table;
             if (index >= tables.count)

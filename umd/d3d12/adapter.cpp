@@ -17,8 +17,10 @@ namespace venera::umd {
 
 namespace {
 
-// Proven against the Windows 11 runtime by other UMDs; newer versions only add tables we would stub anyway.
-constexpr UINT64 kSupportedVersions[] = {D3D12DDI_SUPPORTED_0092};
+// Windows 10's runtime (19041 and later) tops out at the Release 7 DDI; current Windows 11 builds understand Release
+// 8. The runtime picks the newest entry it knows, so Windows 10 negotiates 0076 or 0075 and current 11 chooses 0092.
+constexpr UINT64 kSupportedVersions[] = {D3D12DDI_SUPPORTED_0075, D3D12DDI_SUPPORTED_0076,
+                                         D3D12DDI_SUPPORTED_0092};
 
 // vkd3d-proton's shader cache goes to the working directory unless VKD3D_SHADER_CACHE_PATH names a folder: into
 // %LOCALAPPDATA%\Venera\D3D12Cache instead, one file per program, as native drivers keep theirs.

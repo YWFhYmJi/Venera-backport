@@ -194,6 +194,17 @@ void fill_descriptor_ddi(D3D12DDI_DEVICE_FUNCS_CORE_0088& table);
 // Heaps, resources, mapping, fences and tiles (resource_ddi.cpp).
 void fill_resource_ddi(D3D12DDI_DEVICE_FUNCS_CORE_0088& table);
 void fill_resource_queue_ddi(D3D12DDI_COMMAND_QUEUE_FUNCS_CORE_0001& table);
+// Release 7's resource entry points take D3D12DDIARG_CREATERESOURCE_0075; these convert to the 0088 shape.
+D3D12DDI_HEAP_AND_RESOURCE_SIZES APIENTRY calc_private_heap_and_resource_sizes_0075(
+    D3D12DDI_HDEVICE, const D3D12DDIARG_CREATEHEAP_0001*, const D3D12DDIARG_CREATERESOURCE_0075*,
+    D3D12DDI_HPROTECTEDRESOURCESESSION_0030);
+HRESULT APIENTRY create_heap_and_resource_0075(D3D12DDI_HDEVICE, const D3D12DDIARG_CREATEHEAP_0001*, D3D12DDI_HHEAP,
+                                               D3D12DDI_HRTRESOURCE, const D3D12DDIARG_CREATERESOURCE_0075*,
+                                               const D3D12DDI_CLEAR_VALUES*, D3D12DDI_HPROTECTEDRESOURCESESSION_0030,
+                                               D3D12DDI_HRESOURCE);
+void APIENTRY check_resource_allocation_info_0075(D3D12DDI_HDEVICE, const D3D12DDIARG_CREATERESOURCE_0075*,
+                                                  D3D12DDI_RESOURCE_OPTIMIZATION_FLAGS, UINT32, UINT,
+                                                  D3D12DDI_RESOURCE_ALLOCATION_INFO_0022*);
 // The API's description of a DDI resource description.
 D3D12_RESOURCE_DESC1 resource_desc(const D3D12DDIARG_CREATERESOURCE_0088& r);
 
