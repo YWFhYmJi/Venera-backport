@@ -82,7 +82,10 @@ DWORD apply_wim(const std::wstring& wim, const std::wstring& dir, const std::wst
     if (create_file && set_temporary_path && load_image && apply_image && close_handle) {
         error = 0;
         DWORD created = 0;
-        HANDLE h = create_file(wim.c_str(), GENERIC_READ, OPEN_EXISTING, 0, 0, &created);
+        // 0x20000000 is an undocumented flag (WIM_FLAG_SOLID in wimlib's tools/wimgapi_wrapper.h,
+        // https://github.com/ebiggers/wimlib/blob/master/tools/wimgapi_wrapper.h) that lets WIMCreateFile open the
+        // solid LZMS WIMs (ESD files) the build makes.
+        HANDLE h = create_file(wim.c_str(), GENERIC_READ, OPEN_EXISTING, 0x20000000, 0, &created);
         HANDLE image = nullptr;
         if (!h || !set_temporary_path(h, temp.c_str()) || !(image = load_image(h, 1)) ||
             !apply_image(image, dir.c_str(), 0))
