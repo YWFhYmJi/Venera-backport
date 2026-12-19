@@ -121,7 +121,9 @@ HKR,, VulkanDriverNameWow,     %REG_MULTI_SZ%, %13%\venera_vulkan_virtio_32.json
 HKR,, OpenGLDriverName,        %REG_MULTI_SZ%, %13%\viogpu_wgl.dll
 HKR,, OpenGLDriverNameWow,     %REG_MULTI_SZ%, %13%\viogpu_wgl_32.dll
 HKR,, OpenGLFlags,             %REG_DWORD%, 3
+HKR,, OpenGLFlagsWow,          %REG_DWORD%, 3
 HKR,, OpenGLVersion,           %REG_DWORD%, 4096
+HKR,, OpenGLVersionWow,        %REG_DWORD%, 4096
 ; As yttrium's package sets them: preemption on; GPU timeouts do not reset the device (TdrDebugMode 1: ignore).
 HKLM, "SYSTEM\CurrentControlSet\Control\GraphicsDrivers\Scheduler", EnablePreemption, %REG_DWORD%, 1
 HKLM, "SYSTEM\CurrentControlSet\Control\GraphicsDrivers", TdrDebugMode, %REG_DWORD%, 1
