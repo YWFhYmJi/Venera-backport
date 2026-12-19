@@ -42,9 +42,9 @@ foreach(f IN LISTS FILES)
   file(COPY_FILE "${f}" "${pkg}/${name}")
 endforeach()
 
-# LZX, which every Windows 10 and 11 WIMGAPI reads. Solid LZMS (an ESD) is about 40% smaller, but Windows 10's
-# WIMCreateFile refuses solid WIMs with ERROR_BAD_FORMAT; only DISM can open them. The installer unpacks with WIMGAPI.
-execute_process(COMMAND "${WIMLIB}" capture "${pkg}" "${OUT_DIR}/payload.wim.tmp" Venera --compress=LZX:100
+# Solid LZMS compresses the files together, so each *_32.dll mostly costs what differs from its 64-bit twin: about 40%
+# smaller than a cabinet's MSZIP. wimlib's default 64 MiB chunks are the largest Windows' WIMGAPI reads.
+execute_process(COMMAND "${WIMLIB}" capture "${pkg}" "${OUT_DIR}/payload.wim.tmp" Venera --solid
                 OUTPUT_QUIET RESULT_VARIABLE r)
 if(NOT r EQUAL 0)
   message(FATAL_ERROR "wimlib-imagex capture failed")

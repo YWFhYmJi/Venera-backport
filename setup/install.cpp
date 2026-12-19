@@ -60,9 +60,9 @@ std::wstring install_dir()
 
 // --- The payload
 
-// Applies image 1 of the WIM at `wim` into `dir` with Windows' WIMGAPI (wimgapi.dll in System32); `temp` is its scratch
-// directory. The build packs an LZX WIM: Windows 10's WIMGAPI refuses solid LZMS (ESD) WIMs with ERROR_BAD_FORMAT.
-// MinGW has neither its header nor an import library. Returns the error, 0 on success.
+// Applies image 1 of the WIM at `wim` into `dir` with Windows' WIMGAPI (wimgapi.dll in System32), which reads the solid
+// LZMS WIMs (ESD files) the build makes; `temp` is its scratch directory. MinGW has neither its header nor an import
+// library. Returns the error, 0 on success.
 DWORD apply_wim(const std::wstring& wim, const std::wstring& dir, const std::wstring& temp)
 {
     using WimCreateFile = HANDLE(WINAPI*)(PCWSTR, DWORD, DWORD, DWORD, DWORD, PDWORD);
